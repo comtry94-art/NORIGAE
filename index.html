@@ -13,9 +13,9 @@
 const CONFIG = {
   // ── 아두이노 / 시리얼 ──
   BAUD: 115200,              // 통신 속도
-  PULL_ON: 300,              // 이 힘(g)을 넘으면 '당기는 중' (아두이노와 같은 값)
-  PULL_OFF: 120,             // 이 아래로 떨어지면 매듭 하나 끝 (아두이노와 같은 값)
-  TOUCH_G: 60,               // 이 힘(g)을 넘으면 관람객이 실을 잡았다고 봄 (대기 → 묶는 중)
+  PULL_ON: 70,               // 이 힘(g)을 넘으면 '당기는 중' (아두이노와 같은 값)
+  PULL_OFF: 30,              // 이 아래로 떨어지면 매듭 하나 끝 (아두이노와 같은 값)
+  TOUCH_G: 40,               // 이 힘(g)을 넘으면 관람객이 실을 잡았다고 봄 (대기 → 묶는 중)
   FORCE_MAX: 2500,           // 게이지·반응의 최대 힘(g)
 
   // ── 매듭 ──
@@ -28,6 +28,18 @@ const CONFIG = {
   KNOT_H_MIN: 0.22, KNOT_H_MAX: 0.40, // 매듭 높이(조인 시간에 비례)
   PULL_FULL_MS: 3000,                 // 이만큼 오래 조이면 높이 최대
   KNOT_R_LOOSE: 0.20, KNOT_R_TIGHT: 0.11, // 약하게 ↔ 세게 조였을 때 매듭 반지름
+  // 매듭 모양 고르는 기준 (위에서부터 먼저 맞는 것) — 관람객이 고르지 않고, 묶은 방식으로 정해짐
+  //   세게 조임(힘 비율 ≥ SHAPE_STRONG)        → 장구매듭: 촘촘히 짜인 마름모 + 고리 귀
+  //   오래 망설임(≥ SHAPE_LONG_WAIT_MS)        → 나비매듭: 크게 펼친 날개 고리
+  //   오래 조임(조인 시간 비율 ≥ SHAPE_LONG_PULL) → 국화매듭: 겹겹이 둘러싼 작은 고리
+  //   손이 빠름(웹캠, ≥ HAND_FAST)             → 매화매듭: 다섯 꽃잎
+  //   아주 살짝·짧게                            → 도래매듭: 작은 구슬 매듭 셋
+  //   그 밖에: 가볍게 → 매화매듭, 보통 → 네잎매듭(엇갈려 겹친 네 고리)
+  SHAPE_STRONG: 0.55,
+  SHAPE_LONG_WAIT_MS: 7000,
+  SHAPE_LONG_PULL: 0.55,
+  SHAPE_LIGHT: 0.3,
+  KNOT_NAMES: { pan: '장구매듭', butterfly: '나비매듭', chrys: '국화매듭', plum: '매화매듭', dorae: '도래매듭', lobe: '네잎매듭' },
   TURNS_MIN: 3, TURNS_MAX: 8,         // 감긴 횟수(힘에 비례)
 
   // ── 실 색 (오방색) ──
@@ -69,9 +81,13 @@ const CONFIG = {
   WIND: 1.0,                    // 바람 세기 (0이면 바람 없음)
 
   // ── 완성 기록 · QR · 3D 파일 ──
-  SHARE_URL: '',                // 파일을 그냥 열어서 쓸 때만 필요: QR이 가리킬 인터넷 주소 (사이트 주소로 열면 자동으로 그 주소를 씀)
+  SHARE_URL: 'https://comtry94-art.github.io/NORIGAE/',   // 파일을 그냥 열어서 쓸 때 QR이 가리킬 주소: QR이 가리킬 인터넷 주소 (사이트 주소로 열면 자동으로 그 주소를 씀)
   GLTF_EXPORTER: 'https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/exporters/GLTFExporter.js',
   GLB_SIZE_M: 0.3,              // 3D 파일 속 노리개 길이(미터) — 0.3이면 약 30cm
+
+  // ── 엔딩: 완성 화면이 끝나면 문장만 크게 떠오름 ──
+  ENDING_DELAY_MS: 0,           // 0 = '마지막으로 가기'를 눌러야 엔딩. 숫자(ms)를 넣으면 그 시간 뒤 저절로 엔딩으로도 감
+  ENDING_LINES: ['당신이 끊은 끈은 다른 이들의 끈과 이어져,', '하나의 긴 매듭이 됩니다.'],
 
   // ── 끈 끊기 안내 + 완성 단추 ──
   CUT_PROMPT_MS: 2000,          // 매듭을 지은 뒤 실을 이만큼 안 당기면 '끈을 끊으면…' 안내와 완성 단추가 나타남 (다시 당기면 사라짐)
@@ -143,6 +159,7 @@ button{font:inherit;color:inherit;cursor:pointer}
 #guide b{display:block;font-family:var(--f-d);font-weight:400;font-size:32px;letter-spacing:.06em}
 #guide span{display:block;margin-top:10px;color:var(--muted);font-size:17px;letter-spacing:.04em}
 body.cut #guide{bottom:150px}
+body.cut #bar{opacity:0;pointer-events:none}   /* 완성 단추가 나올 땐 조작 막대를 잠시 숨김 */
 #doneBtn{left:50%;bottom:56px;transform:translateX(-50%);padding:16px 64px;font:400 28px var(--f-d);letter-spacing:.3em;color:#f3dfb4;background:rgba(10,9,8,.62);border:1px solid var(--gold);border-radius:3px;box-shadow:0 0 24px rgba(201,168,122,.18);animation:doneIn .6s ease}
 #doneBtn:hover{background:rgba(201,168,122,.16)}
 @keyframes doneIn{from{opacity:0;transform:translate(-50%,8px)}to{opacity:1;transform:translateX(-50%)}}
@@ -190,8 +207,29 @@ body.cut #guide{bottom:150px}
 #glbBtn{width:100%;margin-top:16px;padding:13px 0;font:400 18px var(--f-d);letter-spacing:.2em;color:#f3dfb4;background:rgba(10,9,8,.6);border:1px solid var(--gold);border-radius:3px}
 #glbBtn:hover{background:rgba(201,168,122,.16)}
 #viewBar{display:none}
+/* 엔딩: 어둠 속 먹빛 산 위로 금실 한 가닥이 길게 이어지고, 문장이 한 줄씩 떠오름 */
+#ending{position:fixed;inset:0;z-index:8;display:grid;place-items:center;text-align:center;opacity:0;transition:opacity 2.6s ease;
+  background:radial-gradient(ellipse 70% 55% at 50% 52%,rgba(46,34,24,.62),rgba(8,6,5,.9) 62%,rgba(3,3,3,.97) 100%)}
+#ending.on{opacity:1}
+#msg,#rec{transition:opacity 1.6s ease}
+body.ending #msg,body.ending #rec,body.ending #title,body.ending .petal{opacity:0!important;pointer-events:none}
+#ending .thread{position:absolute;inset:0;width:100%;height:100%;pointer-events:none}
+#ending .thread path{fill:none;stroke:url(#endGold);stroke-width:1.6;stroke-linecap:round;stroke-dasharray:2600;stroke-dashoffset:2600;filter:drop-shadow(0 0 6px rgba(231,178,74,.55))}
+#ending.on .thread path{animation:endDraw 7s cubic-bezier(.45,.05,.3,1) .6s forwards}
+#ending .thread path.p2{stroke-width:1;opacity:.45}
+#ending.on .thread path.p2{animation-delay:1.8s;animation-duration:8s}
+@keyframes endDraw{to{stroke-dashoffset:0}}
+#ending .mote{position:absolute;width:3px;height:3px;border-radius:50%;background:#e7b24a;box-shadow:0 0 8px 2px rgba(231,178,74,.6);opacity:0;animation:mote 9s ease-in-out infinite}
+@keyframes mote{0%{opacity:0;transform:translateY(0)}30%{opacity:.8}100%{opacity:0;transform:translateY(-90px)}}
+#ending .txt{position:relative;padding:0 6vw}
+#ending p{margin:0;font:400 clamp(30px,3.6vw,60px)/1.7 "Song Myung",var(--f-d);letter-spacing:.06em;color:#f3eadb;text-shadow:0 0 28px rgba(231,178,74,.28),0 2px 18px rgba(0,0,0,.8);opacity:0;transform:translateY(10px);filter:blur(6px);transition:opacity 2.2s ease,transform 2.2s ease,filter 2.2s ease}
+#ending p.on{opacity:1;transform:none;filter:none}
+#endAgain{position:absolute;left:50%;bottom:9vh;transform:translateX(-50%);background:rgba(10,9,8,.5);border:1px solid rgba(201,168,122,.55);border-radius:2px;padding:12px 40px;font:400 18px var(--f-d);letter-spacing:.4em;color:#e6d6b6;opacity:0;transition:opacity 1.6s ease,color .3s,background .3s}
+#endAgain.on{opacity:1}
+#endAgain:hover{color:#f3dfb4;border-color:var(--gold);background:rgba(201,168,122,.14)}
+
 /* QR로 연 화면: 조작·실시간 패널 없이 노리개와 기록만 */
-body.view #bar,body.view #live,body.view #log,body.view #guide,body.view #again,body.view #doneBtn,body.view #reading{display:none!important}
+body.view #bar,body.view #live,body.view #log,body.view #guide,body.view #again,body.view #toEnd,body.view #doneBtn,body.view #reading{display:none!important}
 body.view.finale #title{opacity:1}
 @media (max-width:760px){
   #title{display:none}
@@ -231,6 +269,8 @@ body.view.finale #title{opacity:1}
 #msg .show{opacity:1!important}
 #msg .again{pointer-events:auto;margin-top:26px;padding:11px 34px;font:400 17px var(--f-d);letter-spacing:.3em;color:#f1e6d2;background:rgba(10,9,8,.55);border:1px solid rgba(201,168,122,.55);border-radius:2px;cursor:pointer;opacity:0;transition:opacity .9s,background .3s}
 #msg .again.show{opacity:1}
+#msg .again{margin-left:8px;margin-right:8px}
+#msg .again.main{border-color:var(--gold);color:#f3dfb4;background:rgba(201,168,122,.12)}
 #msg .again:hover{background:rgba(201,168,122,.16);border-color:var(--gold)}
 body.finale #title,body.finale #live,body.finale #log,body.finale #bar{opacity:0;pointer-events:none}
 #reading{left:50%;bottom:90px;transform:translateX(-50%);font-family:var(--f-d);font-size:30px;color:var(--muted);animation:blink 1.6s infinite}
@@ -263,8 +303,15 @@ body:not(.ready) #title,body:not(.ready) #bar,body:not(.ready) #live,body:not(.r
 <div id="guide" class="ui"><b>한 올의 흰 실로, 매듭을 지어 보세요</b><span>다 엮고 나면, 당신의 마음 빛깔로 물듭니다</span></div>
 <button id="doneBtn" class="ui" type="button" hidden>완성</button>
 <div id="reading" class="ui" hidden>팔찌가 너의 매듭을 읽고 있어…</div>
-<div id="msg" class="ui" hidden><span class="emo" id="mEmo"></span><p id="m1"></p><p id="m2"></p><div class="foot" id="mFoot"><span class="why" id="mWhy"></span><span class="seal" id="mSeal"></span><span class="date" id="mDate"></span></div><button class="again" id="again" type="button">다시 엮기</button></div>
+<div id="msg" class="ui" hidden><span class="emo" id="mEmo"></span><p id="m1"></p><p id="m2"></p><div class="foot" id="mFoot"><span class="why" id="mWhy"></span><span class="seal" id="mSeal"></span><span class="date" id="mDate"></span></div><button class="again" id="again" type="button">다시 엮기</button><button class="again main" id="toEnd" type="button">마지막으로 가기</button></div>
 <div id="toast" class="ui" hidden></div>
+<div id="ending" hidden>
+  <svg class="thread" viewBox="0 0 1600 900" preserveAspectRatio="none" aria-hidden="true"><defs><linearGradient id="endGold" x1="0" x2="1"><stop offset="0" stop-color="#e7b24a" stop-opacity="0"/><stop offset=".25" stop-color="#e7b24a"/><stop offset=".75" stop-color="#f3d58c"/><stop offset="1" stop-color="#e7b24a" stop-opacity="0"/></linearGradient></defs>
+    <path d="M-60 640 C 240 560, 420 720, 700 650 S 1120 520, 1300 600 S 1560 690, 1680 610"/>
+    <path class="p2" d="M-60 690 C 300 640, 520 760, 820 690 S 1240 590, 1680 660"/></svg>
+  <div class="txt"><p id="e1"></p><p id="e2"></p></div>
+  <button id="endAgain" type="button">다시 엮기</button>
+</div>
 <div id="viewBar"><button id="recToggle" type="button">나의 매듭 기록</button><button id="glbBtn2" type="button">3D 파일 받기</button></div>
 <div id="rec" class="ui" hidden>
   <span class="kicker">RECORD<em>|</em>나의 매듭</span>
@@ -455,8 +502,8 @@ function newSession() {
   S.phase = 'idle'; S.knots = []; S.lastKnotEnd = null; S.result = null; Hand.resetSession();
   renderTable();
   $('msg').hidden = true; $('reading').hidden = true;
-  ['mEmo', 'mFoot', 'm1', 'm2', 'again'].forEach(id => $(id).classList.remove('show')); document.body.classList.remove('finale');
-  Record.hide();
+  ['mEmo', 'mFoot', 'm1', 'm2', 'again', 'toEnd'].forEach(id => $(id).classList.remove('show')); document.body.classList.remove('finale');
+  Record.hide(); Ending.hide();
   Nori.reset();
   setGuide('한 올의 흰 실로, 매듭을 지어 보세요', '다 엮고 나면, 당신의 마음 빛깔로 물듭니다');
 }
@@ -479,6 +526,7 @@ async function finish(totalMs) {
   Nori.celebrate(res);
   showMessage(res);
   Record.show(data, res, true);
+  Ending.schedule();
   Gallery.add({ no, color: S.color, emotion: res.emotion, knots: data.knots.map(k => [k.f, k.p, k.h]) });
   if (CONFIG.FINISH_HOLD_MS > 0) finishTimer = setTimeout(newSession, CONFIG.FINISH_HOLD_MS);
 }
@@ -622,14 +670,14 @@ function showMessage(r) {
   $('mWhy').textContent = r.reason || '';
   $('mSeal').innerHTML = `소원<br>${String(r.no).padStart(4, '0')}`;
   const d = r.date || new Date(); $('mDate').textContent = `${d.getFullYear()}. ${d.getMonth() + 1}. ${d.getDate()}.`;
-  requestAnimationFrame(() => requestAnimationFrame(() => { if (S.phase === 'done') ['mEmo', 'mFoot', 'm1', 'm2', 'again'].forEach(id => $(id).classList.add('show')); }));
+  requestAnimationFrame(() => requestAnimationFrame(() => { if (S.phase === 'done') ['mEmo', 'mFoot', 'm1', 'm2', 'again', 'toEnd'].forEach(id => $(id).classList.add('show')); }));
 }
 
 /* ---------------------------------------------------------------
    실시간 정보 패널
    --------------------------------------------------------------- */
 function renderTable() {
-  const rows = S.knots.slice(-5).map(k => `<li><i>${ordinal(k.no)}</i><b>${Math.round(k.f).toLocaleString()}g</b><span>${(k.p / 1000).toFixed(1)}초 조임 · ${(k.h / 1000).toFixed(1)}초 머뭇</span></li>`);
+  const rows = S.knots.slice(-5).map(k => `<li><i>${ordinal(k.no)}</i><b>${Math.round(k.f).toLocaleString()}g</b><span>${knotName(k)} · ${(k.p / 1000).toFixed(1)}초 조임 · ${(k.h / 1000).toFixed(1)}초 머뭇</span></li>`);
   $('rows').innerHTML = rows.length ? rows.join('') : '<li class="empty">아직 지은 매듭이 없어요</li>';
 }
 const gctx = $('graph').getContext('2d');
@@ -800,6 +848,18 @@ const Wind = (() => { let gust = 0, gTarget = 0, nextGust = 4; const w = { v: 0,
 /* ---------------------------------------------------------------
    노리개
    --------------------------------------------------------------- */
+/* 매듭 하나의 데이터 → 모양 종류 */
+function knotType(k) {
+  const fN = clamp((k.f - CONFIG.PULL_ON) / (CONFIG.FORCE_MAX - CONFIG.PULL_ON), 0, 1), pN = clamp(k.p / CONFIG.PULL_FULL_MS, 0, 1);
+  if (fN >= CONFIG.SHAPE_STRONG) return 'pan';
+  if (k.h >= CONFIG.SHAPE_LONG_WAIT_MS) return 'butterfly';
+  if (pN >= CONFIG.SHAPE_LONG_PULL) return 'chrys';
+  if (k.v != null && k.v >= CONFIG.HAND_FAST) return 'plum';
+  if (fN < .06 && pN < .2) return 'dorae';
+  return fN < CONFIG.SHAPE_LIGHT ? 'plum' : 'lobe';
+}
+const knotName = k => CONFIG.KNOT_NAMES[knotType(k)] || '매듭';
+
 const Nori = (() => {
   // 맨 위 고리를 축으로 바람에 흔들리도록: swing(축) 안에 root를 매닮
   const PIVOT = 3.05, swing = new THREE.Group(); swing.position.y = PIVOT; scene.add(swing);
@@ -983,13 +1043,22 @@ const Nori = (() => {
   function shapeOf(k) {
     const fN = clamp((k.f - CONFIG.PULL_ON) / (CONFIG.FORCE_MAX - CONFIG.PULL_ON), 0, 1), pN = clamp(k.p / CONFIG.PULL_FULL_MS, 0, 1);
     const a = lerp(.17, .125, fN);                         // 마름모 몸통 반지름: 셀수록 작고 단단하게
-    return {
-      a, fN,
+    const type = knotType(k), hN = clamp(k.h / CONFIG.HESITATE_FULL_MS, 0, 1);
+    const s = {
+      type, a, fN, pN,
       N: Math.max(4, Math.round(a * Math.SQRT2 / .036)) + (fN > .6 ? 1 : 0),   // 엮인 줄 수: 셀수록 촘촘하게
       loop: lerp(.065, .1, pN),                           // 고리 귀 크기: 오래 조일수록 크게
       h: a * 2 + .2,                                      // 위아래 도래매듭까지 포함한 높이
       gap: gapOf(k.h),
     };
+    // 모양별 크기 (E: 몸통 가운데에서 위·아래 끝까지)
+    if (type === 'plum') { s.L = lerp(.15, .1, fN) + .03 * pN; s.W = .062; s.E = .035 + s.L; }
+    else if (type === 'chrys') { s.n = 8 + Math.round(pN * 6); s.L1 = .05; s.L2 = lerp(.085, .125, pN); s.E = .07 + s.L2; }
+    else if (type === 'butterfly') { s.L = lerp(.15, .23, hN); s.W = lerp(.075, .1, hN); s.E = .03 + s.L * .92; }
+    else if (type === 'lobe') { s.L = lerp(.21, .17, fN); s.W = .072; s.E = s.L - .045; }
+    else if (type === 'dorae') { s.E = .15; }
+    if (type !== 'pan') s.h = s.E * 2 + .2;
+    return s;
   }
   /* 전통 매듭: 끈이 엇갈려 짜인 마름모 몸통 + 둘레의 고리 귀 + 위아래 작은 도래매듭.
      M(kind)은 부분별 재질: 'weave'(짜임) · 'loop'(귀) · 'ball'(도래매듭) · 'back'(몸통 뒤 그늘) */
@@ -1024,6 +1093,49 @@ const Nori = (() => {
   }
   const gapOf = h => lerp(CONFIG.GAP_MIN, CONFIG.GAP_MAX, clamp(h / CONFIG.HESITATE_FULL_MS, 0, 1));
 
+  /* 여러 가지 전통 매듭 모양 (참고: 매화·국화·나비·네잎·도래매듭). 재질 종류는 knotParts와 같음 */
+  function knotOf(s, M) {
+    if (s.type === 'pan' || !s.type) return knotParts(s, M);
+    const g = new THREE.Group(), V = (x, y, z) => new THREE.Vector3(x, y, z), cr = .0165, TAU = Math.PI * 2;
+    const add = (geo, kind, to) => { const m = new THREE.Mesh(geo, M(kind)); m.userData.kind = kind; (to || g).add(m); return m; };
+    // 물방울 고리: 가운데 쪽 r0에서 시작해 바깥으로 len만큼 뻗음 (+x 방향)
+    const loopGeo = (len, wid, r0, rad) => { const pts = []; for (let k = 0; k < 44; k++) { const t = k / 44 * TAU, u = .5 - .5 * Math.cos(t);
+        pts.push(V(r0 + len * u, wid * Math.sin(t) * Math.pow(u, .5), .009 * Math.sin(2 * t))); }
+      return new THREE.TubeGeometry(new THREE.CatmullRomCurve3(pts, true), 72, rad || cr, 8, true); };
+    const fan = (geo, n, kind, phase, zAlt, z0) => { for (let i = 0; i < n; i++) { const m = add(geo, kind); m.rotation.z = phase + i * TAU / n; m.position.z = (z0 || 0) + (zAlt ? (i % 2 ? zAlt : -zAlt) : 0); } };
+    const bead = (r, y, kind, face) => { const m = add(knotGeo(r, r * 1.6, 5, 0), kind || 'ball'); m.position.y = y; if (face) m.rotation.x = Math.PI / 2; return m; };
+    if (s.type === 'plum') {                 // 매화매듭: 다섯 꽃잎 + 가운데 구슬
+      fan(loopGeo(s.L, s.W, .035), 5, 'weave', Math.PI / 2, .006);
+      fan(loopGeo(s.L * .45, s.W * .5, .03, cr * .8), 5, 'loop', Math.PI / 2 + Math.PI / 5, 0, .012);   // 꽃잎 사이 작은 꽃술
+      bead(.045, 0, 'ball', true);
+    } else if (s.type === 'chrys') {         // 국화매듭: 짧은 고리 한 겹 + 긴 고리 한 겹 + 짜인 가운데
+      fan(loopGeo(s.L1, .028, .07, cr * .85), s.n, 'weave', Math.PI / 2, 0, .006);
+      fan(loopGeo(s.L2, .034, .07, cr * .9), s.n, 'loop', Math.PI / 2 + Math.PI / s.n, 0, -.008);
+      bead(.07, 0, 'ball', true);
+      { const back = add(new THREE.CircleGeometry(.075, 32), 'back'); back.position.z = -.02; }
+    } else if (s.type === 'butterfly') {     // 나비매듭: 위로 큰 날개 둘, 아래로 작은 날개 둘, 가운데 감은 몸통
+      [[Math.PI / 2 - .6, 1], [Math.PI / 2 + .6, 1], [-Math.PI / 2 - .75, .68], [-Math.PI / 2 + .75, .68]].forEach(([ang, k], i) => {
+        const m = add(loopGeo(s.L * k, s.W * (k < 1 ? .85 : 1), .03), 'weave'); m.rotation.z = ang; m.position.z = i % 2 ? .006 : -.006; });
+      [0, Math.PI].forEach(ang => { const m = add(loopGeo(.05, .026, .045, cr * .8), 'loop'); m.rotation.z = ang; });
+      const body = add(new THREE.CylinderGeometry(.042, .042, .12, 20), 'back'); body.rotation.z = Math.PI / 2;
+      [-.04, -.013, .013, .04].forEach(x => { const w = add(new THREE.TorusGeometry(.044, cr * .9, 8, 28), 'ball'); w.rotation.y = Math.PI / 2; w.position.x = x; });
+    } else if (s.type === 'lobe') {          // 네잎매듭: 네 고리가 가운데에서 엇갈려 겹침
+      fan(loopGeo(s.L, s.W, -.045), 4, 'weave', 0, .007);
+      { const pts = [], e = .05; for (let k = 0; k < 48; k++) { const t = k / 48 * TAU, c = Math.cos(t), sn = Math.sin(t);
+          pts.push(V(e * Math.sign(c) * Math.pow(Math.abs(c), .4), e * Math.sign(sn) * Math.pow(Math.abs(sn), .4), .014)); }
+        const sq = add(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(pts, true), 96, cr, 8, true), 'loop'); sq.rotation.z = Math.PI / 4; }
+      bead(.03, 0, 'ball', true);
+      { const back = add(new THREE.PlaneGeometry(.1, .1), 'back'); back.rotation.z = Math.PI / 4; back.position.z = -.012; }
+    } else {                                 // 도래매듭: 가운데 큰 구슬 매듭 + X자 작은 귀 넷 + 위아래 구슬
+      bead(.055, 0, 'ball', true);
+      fan(loopGeo(.06, .03, .045, cr * .85), 4, 'weave', Math.PI / 4, .005);
+      [-.105, .105].forEach(y => bead(.04, y, 'loop'));
+    }
+    // 위아래 작은 도래매듭 (모든 매듭 공통 — 끈에 이어지는 자리)
+    [1, -1].forEach(sy => [0, .2].forEach(ph => { const m = add(knotGeo(.036, .06, 5, ph), 'ball'); m.position.y = sy * (s.E + .06); }));
+    return g;
+  }
+
   const built = [];       // {group, meshes, y, h, shape, t0}
   const queue = [];
   let animating = null;   // 지금 감기는 매듭
@@ -1041,7 +1153,7 @@ const Nori = (() => {
     // 나타나는 동안만 이 매듭 전용 재질(투명도 조절용)을 쓰고, 다 묶이면 공용 재질로 돌려 놓음
     const km = knotMat.clone();
     const FINAL = { weave: colMat, loop: earMat, ball: headMat, back: coreMat };
-    const parts = knotParts(s, () => km); parts.traverse(o => { if (o.isMesh) o.userData.mat = FINAL[o.userData.kind]; }); g.add(parts);
+    const parts = knotOf(s, () => km); parts.traverse(o => { if (o.isMesh) o.userData.mat = FINAL[o.userData.kind]; }); g.add(parts);
     const meshes = [], bead = parts;
     // 빛 알갱이: 둘레에서 매듭 자리로 빨려 들듯 모여듦
     parts.visible = false;
@@ -1189,7 +1301,7 @@ const Nori = (() => {
     });
     // 전체가 화면에 들어오도록 카메라 맞춤
     // 아래쪽 28%는 글자 자리로 비워 둠
-    const reserve = S.phase === 'done' || S.phase === 'reading' ? .62 : .75;   // 완성 문구가 나올 때 아래를 더 넉넉히 비움
+    const reserve = S.phase === 'done' || S.phase === 'reading' ? .5 : document.body.classList.contains('cut') ? .58 : .75;   // 완성 문구가 나올 때 아래를 더 넉넉히 비움
     const top = 3.1, bot = tassel.position.y - (-HBOT + STRAND_L * strands.scale.y), H = top - bot + .3, V = H / reserve;
     const tanH = Math.tan(camera.fov * Math.PI / 360);
     const needD = Math.max((V / 2) / tanH, 1.7 / (tanH * camera.aspect));
@@ -2907,7 +3019,7 @@ const Record = (() => {
     const link = withQR ? Share.url(data, res) : '';
     $('recQR').hidden = $('recCap').hidden = !link;
     if (link) { $('recQR').innerHTML = qrSVG(link); log('QR 주소 ' + link.length + '자'); }
-    $('recRows').innerHTML = data.knots.map(k => `<li><i>${ordinal(k.no)}</i><span>${Math.round(k.f).toLocaleString()}g · ${(k.p / 1000).toFixed(1)}초 조임 · ${(k.h / 1000).toFixed(1)}초 머뭇${k.v == null ? '' : ' · 손 ' + (k.v < CONFIG.HAND_SLOW ? '느림' : k.v < CONFIG.HAND_FAST ? '보통' : '빠름')}</span></li>`).join('');
+    $('recRows').innerHTML = data.knots.map(k => `<li><i>${ordinal(k.no)}</i><span>${knotName(k)} · ${Math.round(k.f).toLocaleString()}g · ${(k.p / 1000).toFixed(1)}초 조임 · ${(k.h / 1000).toFixed(1)}초 머뭇${k.v == null ? '' : ' · 손 ' + (k.v < CONFIG.HAND_SLOW ? '느림' : k.v < CONFIG.HAND_FAST ? '보통' : '빠름')}</span></li>`).join('');
     $('recRows').hidden = !VIEW;
     $('glbBtn').hidden = !VIEW;
     $('rec').hidden = VIEW && matchMedia('(max-width:760px)').matches;   // 폰에서는 '나의 매듭 기록'을 눌러야 펼쳐짐
@@ -2945,6 +3057,30 @@ async function startView(v) {
   showMessage(v.res);
   Record.show(v.data, v.res, false);
 }
+
+/* ---------------------------------------------------------------
+   엔딩: 완성 화면을 ENDING_DELAY_MS 보여 준 뒤, 문장만 크게 페이드인 + '다시 만들기'
+   --------------------------------------------------------------- */
+const Ending = (() => {
+  const el = $('ending'); let timer = null, steps = [];
+  // 금빛 티끌 몇 개
+  for (let i = 0; i < 14; i++) { const m = document.createElement('i'); m.className = 'mote'; m.style.left = (8 + Math.random() * 84) + '%'; m.style.top = (45 + Math.random() * 40) + '%'; m.style.animationDelay = (-Math.random() * 9).toFixed(1) + 's'; m.style.animationDuration = (7 + Math.random() * 6).toFixed(1) + 's'; el.appendChild(m); }
+  function schedule() { clearTimeout(timer); if (VIEW || !(CONFIG.ENDING_DELAY_MS > 0)) return; timer = setTimeout(show, CONFIG.ENDING_DELAY_MS); }
+  function show() {
+    if (S.phase !== 'done') return;
+    $('e1').textContent = CONFIG.ENDING_LINES[0] || ''; $('e2').textContent = CONFIG.ENDING_LINES[1] || '';
+    el.hidden = false; void el.offsetWidth; el.classList.add('on'); document.body.classList.add('ending');
+    steps = [setTimeout(() => $('e1').classList.add('on'), 1600), setTimeout(() => $('e2').classList.add('on'), 3400), setTimeout(() => $('endAgain').classList.add('on'), 6200)];
+  }
+  function hide() {
+    clearTimeout(timer); steps.forEach(clearTimeout); steps = [];
+    el.classList.remove('on'); document.body.classList.remove('ending'); ['e1', 'e2', 'endAgain'].forEach(id => $(id).classList.remove('on'));
+    setTimeout(() => { if (!el.classList.contains('on')) el.hidden = true; }, 2600);
+  }
+  $('toEnd').addEventListener('click', e => { e.stopPropagation(); clearTimeout(timer); show(); });
+  $('endAgain').addEventListener('click', e => { e.stopPropagation(); Snd.chime('color', 0); fullReset(); });
+  return { schedule, show, hide };
+})();
 
 /* ---------------------------------------------------------------
    손 인식 (웹캠 + MediaPipe) — 손 움직임 속도와 사람이 있는지만 씀
