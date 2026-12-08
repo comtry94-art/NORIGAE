@@ -132,6 +132,14 @@ const CONFIG = {
 *{box-sizing:border-box}
 html,body{margin:0;height:100%;overflow:hidden;background:var(--bg);color:var(--ink);font-family:var(--f-b)}
 [hidden]{display:none!important}
+/* 완성 때 뒤 수묵 배경에 감정 색이 먹물처럼 번짐 */
+#inkwash,#inkglow{position:fixed;inset:0;z-index:0;pointer-events:none;overflow:hidden;opacity:0;transition:opacity 1.4s ease}
+#inkwash{mix-blend-mode:color}
+#inkwash i,#inkglow i{position:absolute;left:50%;top:52%;width:200vmax;height:200vmax;margin:-100vmax 0 0 -100vmax;border-radius:50%;transform:scale(.03);filter:url(#inkRough)}
+#inkwash i{background:radial-gradient(circle,var(--ink,#888) 0%,var(--ink,#888) 14%,transparent 42%)}
+#inkglow i{background:radial-gradient(circle,var(--ink,#888) 0%,transparent 26%)}
+#inkwash.on{opacity:.55}#inkglow.on{opacity:.1}
+#inkwash.on i,#inkglow.on i{transition:transform 5s cubic-bezier(.16,.7,.2,1);transform:scale(.85)}
 #gl{position:fixed;inset:0;width:100%;height:100%;display:block;cursor:grab;z-index:1}
 /* 배경: 먹빛 한지 + 수묵 산 + 달 + 창살 + 매화 가지 (3D 뒤에 깔리는 그림) */
 #backdrop{position:fixed;inset:0;width:100%;height:100%;z-index:0;pointer-events:none}
@@ -164,7 +172,13 @@ body.cut #bar{opacity:0;pointer-events:none}   /* 완성 단추가 나올 땐 �
 #doneBtn:hover{background:rgba(201,168,122,.16)}
 @keyframes doneIn{from{opacity:0;transform:translate(-50%,8px)}to{opacity:1;transform:translateX(-50%)}}
 /* 조작 막대 */
-#bar{left:56px;bottom:44px;display:flex;flex-direction:column;gap:12px}
+#bar{left:56px;bottom:44px;display:flex;flex-direction:column;gap:8px;max-width:min(400px,calc(50vw - 390px))}   /* 가운데 안내 문구와 안 겹치게 폭 제한 */
+#bar .row{gap:6px}
+#bar .btn{padding:6px 10px;font-size:13px}
+#bar .lab{font-size:12px}
+@media (max-height:800px){#title h1{font-size:52px;margin-top:10px}#title .rule{height:120px}#title p{font-size:13px;line-height:1.9}#title .seal{width:38px;height:38px;font-size:12px}}
+@media (max-height:700px){#title p,#title .rule{display:none}}
+#camSel{max-width:100%}
 .row{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
 .btn{border:1px solid rgba(201,168,122,.28);background:rgba(10,9,8,.6);border-radius:2px;padding:8px 14px;font-size:14px;letter-spacing:.03em}
 .btn:hover{border-color:var(--gold)}
@@ -191,7 +205,7 @@ body.cut #bar{opacity:0;pointer-events:none}   /* 완성 단추가 나올 땐 �
 #handCv{width:132px;height:99px;background:#000;border:1px solid rgba(201,168,122,.3);border-radius:2px;flex:none}
 #handInfo b{display:block;font:400 22px var(--f-d)}
 #handInfo span{display:block;margin-top:4px;color:var(--muted);font-size:12px;line-height:1.5}
-#camSel{max-width:220px;background:rgba(10,9,8,.6)}
+#camSel{background:rgba(10,9,8,.6)}
 /* 완성 기록 카드: 매듭 기록 지도 + QR (전시) / 3D 파일 받기 (QR로 연 화면) */
 #rec{right:56px;top:52px;width:330px;transition:opacity 1s}
 #rec .kicker{display:block;margin:0 0 12px}
@@ -296,6 +310,8 @@ body:not(.ready) #title,body:not(.ready) #bar,body:not(.ready) #live,body:not(.r
 </head>
 <body>
 <svg id="backdrop" aria-hidden="true"></svg>
+<div id="inkwash" aria-hidden="true"><i></i></div><div id="inkglow" aria-hidden="true"><i></i></div>
+<svg width="0" height="0" style="position:absolute" aria-hidden="true"><filter id="inkRough" x="-20%" y="-20%" width="140%" height="140%"><feTurbulence type="fractalNoise" baseFrequency=".008" numOctaves="3" seed="7"/><feDisplacementMap in="SourceGraphic" scale="160" xChannelSelector="R" yChannelSelector="G"/></filter></svg>
 <canvas id="gl"></canvas>
 <div id="opening" aria-label="오프닝 (누르면 건너뛰기)"><div><p id="op1">보이지 않는 마음이,</p><p id="op2">매듭을 통해 나만의 노리개가 된다.</p></div><small>아무 곳이나 누르면 바로 시작해요</small></div>
 
@@ -503,7 +519,7 @@ function newSession() {
   renderTable();
   $('msg').hidden = true; $('reading').hidden = true;
   ['mEmo', 'mFoot', 'm1', 'm2', 'again', 'toEnd'].forEach(id => $(id).classList.remove('show')); document.body.classList.remove('finale');
-  Record.hide(); Ending.hide();
+  Record.hide(); Ending.hide(); inkWash(null);
   Nori.reset();
   setGuide('한 올의 흰 실로, 매듭을 지어 보세요', '다 엮고 나면, 당신의 마음 빛깔로 물듭니다');
 }
@@ -661,8 +677,12 @@ async function analyzeAI(d, key) {
 /* ---------------------------------------------------------------
    완성 메시지
    --------------------------------------------------------------- */
+function inkWash(color) {
+  ['inkwash', 'inkglow'].forEach(id => { const el = $(id); el.style.setProperty('--ink', color); el.classList.remove('on'); void el.offsetWidth; if (color) el.classList.add('on'); });
+}
 function showMessage(r) {
   const emo = CONFIG.EMOTIONS[r.emotion];
+  inkWash(emo.color);
   $('msg').hidden = false; document.body.classList.add('finale');
   $('mEmo').textContent = r.emotion; $('mEmo').style.color = emo.color;
   // 감정·두 문장·낙관이 한 번에 함께 나타남
@@ -903,6 +923,11 @@ const Nori = (() => {
     const o = new THREE.Mesh(outerPetal, gold); o.rotation.z = a; o.position.z = .018; ttidon.add(o);
     const bk = new THREE.Mesh(backPetal, gold); bk.rotation.z = a + Math.PI / 6; bk.position.z = -.02; ttidon.add(bk); }
   const hub = new THREE.Mesh(new THREE.TorusGeometry(.07, .022, 12, 48), gold); hub.position.z = .02; ttidon.add(hub);
+  // 매듭 가운데 박는 구슬: 진주 · 산호 · 옥
+  const pearlMat = new THREE.MeshPhysicalMaterial({ color: LIN('#f3ede2'), roughness: .22, metalness: 0, clearcoat: 1, clearcoatRoughness: .08, sheen: new THREE.Color(.9, .85, .95), envMapIntensity: 1.2 });
+  const coralMat = new THREE.MeshPhysicalMaterial({ color: LIN('#c0301f'), roughness: .3, clearcoat: .7, clearcoatRoughness: .2, envMapIntensity: .9 });
+  const jadeBeadMat = new THREE.MeshPhysicalMaterial({ color: LIN('#7fc9a6'), roughness: .12, clearcoat: 1, clearcoatRoughness: .04, emissive: LIN('#0e3a28'), emissiveIntensity: .5, envMapIntensity: 1.1 });
+  const GEMS = { pearl: pearlMat, coral: coralMat, jadeb: jadeBeadMat };
   const coral = new THREE.Mesh(new THREE.SphereGeometry(.055, 32, 20), new THREE.MeshPhysicalMaterial({ color: LIN('#c0301f'), roughness: .35, clearcoat: .6, clearcoatRoughness: .25, sheen: new THREE.Color(.6, .2, .15) }));
   coral.scale.z = .7; coral.position.z = .03; ttidon.add(coral);
   const hook = new THREE.Mesh(new THREE.TorusGeometry(.035, .012, 10, 32), gold); hook.position.y = .29; ttidon.add(hook);
@@ -1071,7 +1096,7 @@ const Nori = (() => {
       for (let k = 0; k <= N * 6; k++) { const x = -hs - .012 + (2 * hs + .024) * k / (N * 6), arg = Math.PI * ((x + hs) / (2 * hs) * N - .5);
         ph.push(V(x, p, A * Math.cos(arg + Math.PI * i))); pv.push(V(p, x, -A * Math.cos(arg + Math.PI * i))); }
       add(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(ph), N * 10, cr, 8), 'weave');
-      add(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(pv), N * 10, cr, 8), 'weave');
+      add(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(pv), N * 10, cr, 8), i % 2 ? 'loop' : 'weave');   // 세로 줄을 하나 걸러 포인트 색으로 → 짜임 무늬
     }
     // 테두리: 짜임 끝을 감싸는 둥근 사각 테
     { const pts = [], e = hs + .02; for (let k = 0; k < 64; k++) { const t = k / 64 * Math.PI * 2, c = Math.cos(t), sn = Math.sin(t);
@@ -1095,7 +1120,8 @@ const Nori = (() => {
 
   /* 여러 가지 전통 매듭 모양 (참고: 매화·국화·나비·네잎·도래매듭). 재질 종류는 knotParts와 같음 */
   function knotOf(s, M) {
-    if (s.type === 'pan' || !s.type) return knotParts(s, M);
+    const gem = (kind, r, z) => { const m = new THREE.Mesh(new THREE.SphereGeometry(r, 28, 18), M(kind)); m.userData.kind = kind; m.position.z = z || .03; return m; };
+    if (s.type === 'pan' || !s.type) { const pg = knotParts(s, M); pg.add(gem('coral', .03, .03)); return pg; }   // 장구매듭: 가운데 산호
     const g = new THREE.Group(), V = (x, y, z) => new THREE.Vector3(x, y, z), cr = .0165, TAU = Math.PI * 2;
     const add = (geo, kind, to) => { const m = new THREE.Mesh(geo, M(kind)); m.userData.kind = kind; (to || g).add(m); return m; };
     // 물방울 고리: 가운데 쪽 r0에서 시작해 바깥으로 len만큼 뻗음 (+x 방향)
@@ -1107,11 +1133,11 @@ const Nori = (() => {
     if (s.type === 'plum') {                 // 매화매듭: 다섯 꽃잎 + 가운데 구슬
       fan(loopGeo(s.L, s.W, .035), 5, 'weave', Math.PI / 2, .006);
       fan(loopGeo(s.L * .45, s.W * .5, .03, cr * .8), 5, 'loop', Math.PI / 2 + Math.PI / 5, 0, .012);   // 꽃잎 사이 작은 꽃술
-      bead(.045, 0, 'ball', true);
+      bead(.045, 0, 'ball', true); g.add(gem('pearl', .036, .022));                // 매화매듭: 가운데 진주
     } else if (s.type === 'chrys') {         // 국화매듭: 짧은 고리 한 겹 + 긴 고리 한 겹 + 짜인 가운데
       fan(loopGeo(s.L1, .028, .07, cr * .85), s.n, 'weave', Math.PI / 2, 0, .006);
       fan(loopGeo(s.L2, .034, .07, cr * .9), s.n, 'loop', Math.PI / 2 + Math.PI / s.n, 0, -.008);
-      bead(.07, 0, 'ball', true);
+      bead(.07, 0, 'ball', true); g.add(gem('coral', .042, .03));                  // 국화매듭: 가운데 산호
       { const back = add(new THREE.CircleGeometry(.075, 32), 'back'); back.position.z = -.02; }
     } else if (s.type === 'butterfly') {     // 나비매듭: 위로 큰 날개 둘, 아래로 작은 날개 둘, 가운데 감은 몸통
       [[Math.PI / 2 - .6, 1], [Math.PI / 2 + .6, 1], [-Math.PI / 2 - .75, .68], [-Math.PI / 2 + .75, .68]].forEach(([ang, k], i) => {
@@ -1119,15 +1145,16 @@ const Nori = (() => {
       [0, Math.PI].forEach(ang => { const m = add(loopGeo(.05, .026, .045, cr * .8), 'loop'); m.rotation.z = ang; });
       const body = add(new THREE.CylinderGeometry(.042, .042, .12, 20), 'back'); body.rotation.z = Math.PI / 2;
       [-.04, -.013, .013, .04].forEach(x => { const w = add(new THREE.TorusGeometry(.044, cr * .9, 8, 28), 'ball'); w.rotation.y = Math.PI / 2; w.position.x = x; });
+      g.add(gem('jadeb', .028, .05));                                                 // 나비매듭: 몸통에 작은 옥
     } else if (s.type === 'lobe') {          // 네잎매듭: 네 고리가 가운데에서 엇갈려 겹침
       fan(loopGeo(s.L, s.W, -.045), 4, 'weave', 0, .007);
       { const pts = [], e = .05; for (let k = 0; k < 48; k++) { const t = k / 48 * TAU, c = Math.cos(t), sn = Math.sin(t);
           pts.push(V(e * Math.sign(c) * Math.pow(Math.abs(c), .4), e * Math.sign(sn) * Math.pow(Math.abs(sn), .4), .014)); }
         const sq = add(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(pts, true), 96, cr, 8, true), 'loop'); sq.rotation.z = Math.PI / 4; }
-      bead(.03, 0, 'ball', true);
+      g.add(gem('jadeb', .034, .022));                                                // 네잎매듭: 가운데 옥
       { const back = add(new THREE.PlaneGeometry(.1, .1), 'back'); back.rotation.z = Math.PI / 4; back.position.z = -.012; }
     } else {                                 // 도래매듭: 가운데 큰 구슬 매듭 + X자 작은 귀 넷 + 위아래 구슬
-      bead(.055, 0, 'ball', true);
+      bead(.055, 0, 'ball', true); g.add(gem('pearl', .03, .04));                  // 도래매듭: 가운데 진주
       fan(loopGeo(.06, .03, .045, cr * .85), 4, 'weave', Math.PI / 4, .005);
       [-.105, .105].forEach(y => bead(.04, y, 'loop'));
     }
@@ -1152,7 +1179,7 @@ const Nori = (() => {
     const g = new THREE.Group(); g.position.y = y; root.add(g);
     // 나타나는 동안만 이 매듭 전용 재질(투명도 조절용)을 쓰고, 다 묶이면 공용 재질로 돌려 놓음
     const km = knotMat.clone();
-    const FINAL = { weave: colMat, loop: earMat, ball: headMat, back: coreMat };
+    const FINAL = { weave: colMat, loop: earMat, ball: headMat, back: coreMat, ...GEMS };
     const parts = knotOf(s, () => km); parts.traverse(o => { if (o.isMesh) o.userData.mat = FINAL[o.userData.kind]; }); g.add(parts);
     const meshes = [], bead = parts;
     // 빛 알갱이: 둘레에서 매듭 자리로 빨려 들듯 모여듦
